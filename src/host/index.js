@@ -42,7 +42,16 @@ export async function apply(ctx, config) {
   const auth = createAuth(ctx, config.get().auth, disconnect)
   await installDirectoryBrowser(ctx, auth)
   function effectiveConfig() {
-    const next = config.get()
+    const raw = config.get()
+    // A profile written before the frp block existed has no such key, so give every
+    // read a complete object rather than dereferencing undefined.
+    const next = {
+      ...raw,
+      tunnel: { provider: 'cloudflare', ...raw.tunnel },
+      frp: { serverAddr: '', serverPort: 7000, tokenRef: 'DSH_WEB_GATEWAY_FRP_TOKEN', transport: 'tls',
+        proxyType: 'http', subdomain: '', publicDomain: '', publicPort: 443, remotePort: 7000,
+        executable: 'frpc', startupTimeoutMs: 30000, ...raw.frp },
+    }
     if (next.enabled !== false) return next
     return { ...next, exposure: { ...next.exposure, enabled: false }, tunnel: { ...next.tunnel, enabled: false } }
   }

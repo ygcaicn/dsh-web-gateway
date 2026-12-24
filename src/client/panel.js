@@ -7,6 +7,14 @@ const address = 'dsh-resource://web-gateway/status'
 
 function Editor({ snapshot, runtime, save, credentials, retry, manage, t }) {
   const config = snapshot.value
+  // A profile saved before these fields existed has no `frp` block, so normalise
+  // it here instead of reading through `undefined` and blanking the panel.
+  const frp = {
+    serverAddr: '', serverPort: 7000, tokenRef: 'DSH_WEB_GATEWAY_FRP_TOKEN',
+    transport: 'tls', proxyType: 'http', subdomain: '', publicDomain: '', publicPort: 443,
+    remotePort: 7000, executable: 'frpc', ...(config.frp ?? {}),
+  }
+  const provider = config.tunnel?.provider ?? 'cloudflare'
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [copyMessage, setCopyMessage] = useState('')
@@ -105,49 +113,49 @@ function Editor({ snapshot, runtime, save, credentials, retry, manage, t }) {
     (config.auth.mode === 'page') && h('p', { className: 'dsh-wa-hint' }, t('pageModeHint')),
     section('tunnel', t('tunnelTitle'), dot(tunnel),
       h(Choice, { title: t('tunnelProvider'), description: t('tunnelProviderDesc'),
-        value: config.tunnel.provider ?? 'cloudflare',
+        value: provider,
         choices: [['cloudflare', 'Cloudflare Tunnel'], ['frp', 'frp (self-hosted)']], disabled: locked,
         change: value => run(() => save(['tunnel', 'provider'], value)) }),
-      (config.tunnel.provider === 'frp') && h('div', { className: 'dsh-wa-fields' },
-        h(Field, { label: t('frpServer'), description: t('frpServerDesc'), value: config.frp.serverAddr,
+      (provider === 'frp') && h('div', { className: 'dsh-wa-fields' },
+        h(Field, { label: t('frpServer'), description: t('frpServerDesc'), value: frp.serverAddr,
           placeholder: 'frp.example.com', disabled: locked, t, commit: v => save(['frp', 'serverAddr'], v) }),
         h(Field, { label: t('frpServerPort'), description: t('frpServerPortDesc'), type: 'number',
-          value: config.frp.serverPort, disabled: locked, t, commit: v => save(['frp', 'serverPort'], Number(v)) }),
-        secret(config.frp.tokenRef, t('frpToken'))),
-      (config.tunnel.provider === 'frp') && h(Choice, { title: t('frpProxyType'), description: t('frpProxyTypeDesc'),
-        value: config.frp.proxyType,
+          value: frp.serverPort, disabled: locked, t, commit: v => save(['frp', 'serverPort'], Number(v)) }),
+        secret(frp.tokenRef, t('frpToken'))),
+      (provider === 'frp') && h(Choice, { title: t('frpProxyType'), description: t('frpProxyTypeDesc'),
+        value: frp.proxyType,
         choices: [['http', t('frpHttp')], ['tcp', t('frpTcp')]], disabled: locked,
         change: value => run(() => save(['frp', 'proxyType'], value)) }),
-      (config.tunnel.provider === 'frp' && config.frp.proxyType === 'http') && h('div', { className: 'dsh-wa-fields' },
-        h(Field, { label: t('frpSubdomain'), description: t('frpSubdomainDesc'), value: config.frp.subdomain,
+      (provider === 'frp' && frp.proxyType === 'http') && h('div', { className: 'dsh-wa-fields' },
+        h(Field, { label: t('frpSubdomain'), description: t('frpSubdomainDesc'), value: frp.subdomain,
           placeholder: 'dsh', disabled: locked, t, commit: v => save(['frp', 'subdomain'], v) }),
-        h(Field, { label: t('frpPublicDomain'), description: t('frpPublicDomainDesc'), value: config.frp.publicDomain,
+        h(Field, { label: t('frpPublicDomain'), description: t('frpPublicDomainDesc'), value: frp.publicDomain,
           placeholder: 'frp.example.com', disabled: locked, t, commit: v => save(['frp', 'publicDomain'], v) }),
         h(Field, { label: t('frpPublicPort'), description: t('frpPublicPortDesc'), type: 'number',
-          value: config.frp.publicPort, disabled: locked, t, commit: v => save(['frp', 'publicPort'], Number(v)) })),
-      (config.tunnel.provider === 'frp' && config.frp.proxyType === 'tcp') && h('div', { className: 'dsh-wa-fields' },
+          value: frp.publicPort, disabled: locked, t, commit: v => save(['frp', 'publicPort'], Number(v)) })),
+      (provider === 'frp' && frp.proxyType === 'tcp') && h('div', { className: 'dsh-wa-fields' },
         h(Field, { label: t('frpRemotePort'), description: t('frpRemotePortDesc'), type: 'number',
-          value: config.frp.remotePort, disabled: locked, t, commit: v => save(['frp', 'remotePort'], Number(v)) })),
-      (config.tunnel.provider === 'frp' && config.frp.proxyType === 'tcp') && h('p', { className: 'dsh-wa-hint' }, t('frpTcpWarning')),
-      (config.tunnel.provider === 'frp') && h('div', { className: 'dsh-wa-heading' },
+          value: frp.remotePort, disabled: locked, t, commit: v => save(['frp', 'remotePort'], Number(v)) })),
+      (provider === 'frp' && frp.proxyType === 'tcp') && h('p', { className: 'dsh-wa-hint' }, t('frpTcpWarning')),
+      (provider === 'frp') && h('div', { className: 'dsh-wa-heading' },
         h(Caption, { title: t('connector'), description: runtime?.frpc?.version ? t('version', { version: runtime.frpc.version }) : t('notInstalled') }),
         runtime?.frpc?.installed
           ? h('div', { className: 'dsh-wa-actions' },
               h(Button, { className: 'dsh-wa-action', disabled: busy, onClick: () => run(() => manage('installFrpc')) }, t('update')),
               h(Button, { className: 'dsh-wa-action', disabled: busy, onClick: () => run(() => manage('uninstallFrpc')) }, t('uninstall')))
           : h(Button, { className: 'dsh-wa-action', disabled: busy, onClick: () => run(() => manage('installFrpc')) }, busy ? t('installing') : t('install'))),
-      (config.tunnel.provider ?? 'cloudflare') === 'cloudflare' && h('div', { className: 'dsh-wa-heading' },
+      provider === 'cloudflare' && h('div', { className: 'dsh-wa-heading' },
         h(Caption, { title: t('connector'), description: managerDescription }),
         runtime?.cloudflared?.installed
           ? h('div', { className: 'dsh-wa-actions' },
               h(Button, { className: 'dsh-wa-action', disabled: busy, onClick: () => run(() => manage('installCloudflared')) }, t('update')),
               h(Button, { className: 'dsh-wa-action', disabled: busy, onClick: () => run(() => manage('uninstallCloudflared')) }, t('uninstall')))
           : h(Button, { className: 'dsh-wa-action', disabled: busy, onClick: () => run(() => manage('installCloudflared')) }, busy ? t('installing') : t('install'))),
-      (config.tunnel.provider ?? 'cloudflare') === 'cloudflare' && h(Choice, { title: t('mode'), description: t('modeDesc'), value: config.tunnel.mode, choices: [['quick', t('quickMode')], ['token', t('tokenMode')]],
+      provider === 'cloudflare' && h(Choice, { title: t('mode'), description: t('modeDesc'), value: config.tunnel.mode, choices: [['quick', t('quickMode')], ['token', t('tokenMode')]],
         disabled: locked, change: value => run(() => save(['tunnel', 'mode'], value)) }),
-      (config.tunnel.provider ?? 'cloudflare') === 'cloudflare' && config.tunnel.mode === 'token' && h('div', { className: 'dsh-wa-fields' }, field('tunnel', 'publicHostname', t('hostname')),
+      provider === 'cloudflare' && config.tunnel.mode === 'token' && h('div', { className: 'dsh-wa-fields' }, field('tunnel', 'publicHostname', t('hostname')),
         secret(config.tunnel.tokenRef, t('tunnelToken'), true)),
-      (config.tunnel.provider ?? 'cloudflare') === 'cloudflare' && config.tunnel.mode === 'token' && h('div', { className: 'dsh-wa-heading' },
+      provider === 'cloudflare' && config.tunnel.mode === 'token' && h('div', { className: 'dsh-wa-heading' },
         h(Caption, { title: t('origin'), description: t('copyOrigin') }),
         h('code', null, `http://127.0.0.1:${config.tunnel.originPort}`),
         h(Button, { className: 'dsh-wa-action', onClick: copyOrigin, title: copyMessage || t('copyOriginAddress'), 'aria-label': copyMessage || t('copyOriginAddress') },
