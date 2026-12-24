@@ -71,6 +71,7 @@ tunnel:
 frp:
   serverAddr: frp.example.com
   serverPort: 7000
+  executable: ''                       # explicit frpc path; empty uses the managed copy
   user: alice                           # multi-user frps account
   tokenRef: DSH_WEB_GATEWAY_FRP_TOKEN        # shared auth.token
   metadataTokenRef: DSH_WEB_GATEWAY_FRP_META_TOKEN  # per-user metadatas.token

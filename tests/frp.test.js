@@ -152,3 +152,13 @@ test('installer asset names carry the version and match the published files', as
   assert.equal(assetFor('win32', 'x64', '0.72.1').inner, 'frp_0.72.1_windows_amd64/frpc.exe')
   assert.throws(() => assetFor('aix', 'ppc', '0.72.1'))
 })
+
+test('an explicit frpc path is used as given', async t => {
+  const { executable, configPath } = await fakeFrpc(t,
+    'echo "[dsh-web-gateway] start proxy success"\nexec sleep 5')
+  // A path from configuration must be honoured verbatim, with no managed fallback.
+  const config = { ...base, proxyType: 'tcp', remotePort: 7010, executable, configPath }
+  const started = await startFrp(config, 'http://127.0.0.1:18430', new AbortController().signal, () => {})
+  assert.equal(started.url, 'http://frp.example.com:7010')
+  await started.stop()
+})

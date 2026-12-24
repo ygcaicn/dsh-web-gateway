@@ -51,7 +51,9 @@ export const Config = z.object({
     publicDomain: z.string().default(''),
     publicPort: port(443),
     remotePort: port(7000),
-    executable: z.string().min(1).default('frpc'),
+    // Absolute or PATH-resolved frpc. When set it always wins over the managed
+    // download; empty falls back to the managed binary, then to `frpc` on PATH.
+    executable: z.string().default(''),
     startupTimeoutMs: z.natural().min(1).max(2147483647).default(30000),
   }).default({}),
 }).volatile()

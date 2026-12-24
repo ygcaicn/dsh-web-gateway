@@ -52,7 +52,7 @@ export async function apply(ctx, config) {
         tokenRef: 'DSH_WEB_GATEWAY_FRP_TOKEN',
         metadataTokenRef: 'DSH_WEB_GATEWAY_FRP_META_TOKEN', transport: 'tls',
         proxyType: 'http', subdomain: '', publicDomain: '', publicPort: 443, remotePort: 7000,
-        executable: 'frpc', startupTimeoutMs: 30000, ...raw.frp },
+        executable: '', startupTimeoutMs: 30000, ...raw.frp },
     }
     if (next.enabled !== false) return next
     return { ...next, exposure: { ...next.exposure, enabled: false }, tunnel: { ...next.tunnel, enabled: false } }
@@ -137,8 +137,11 @@ export async function apply(ctx, config) {
           const metadataToken = (await ctx.credentials.resolve(next.frp.metadataTokenRef))?.value
           controller.signal.throwIfAborted()
           const installed = await frpcStatus()
-          const executable = installed.installed ? frpcPath() : next.frp.executable
-          if (!installed.installed && executable === 'frpc') throw Object.assign(new Error('请先安装 frpc'), { localeKey: 'missingFrpc' })
+          // An explicit path always wins; otherwise prefer the managed download and
+          // fall back to `frpc` on PATH.
+          const custom = (next.frp.executable ?? '').trim()
+          const executable = custom || (installed.installed ? frpcPath() : 'frpc')
+          if (!custom && !installed.installed) throw Object.assign(new Error('请先安装 frpc'), { localeKey: 'missingFrpc' })
           state.tunnel = { phase: 'starting' }
           tunnel = await startFrp({
             ...next.frp,

@@ -14,7 +14,7 @@ function Editor({ snapshot, runtime, save, credentials, retry, manage, t }) {
     tokenRef: 'DSH_WEB_GATEWAY_FRP_TOKEN',
     metadataTokenRef: 'DSH_WEB_GATEWAY_FRP_META_TOKEN',
     transport: 'tls', proxyType: 'http', subdomain: '', publicDomain: '', publicPort: 443,
-    remotePort: 7000, executable: 'frpc', ...(config.frp ?? {}),
+    remotePort: 7000, executable: '', ...(config.frp ?? {}),
   }
   const provider = config.tunnel?.provider ?? 'cloudflare'
   const [error, setError] = useState('')
@@ -147,6 +147,10 @@ function Editor({ snapshot, runtime, save, credentials, retry, manage, t }) {
         h(Field, { label: t('frpRemotePort'), description: t('frpRemotePortDesc'), type: 'number',
           value: frp.remotePort, disabled: locked, t, commit: v => save(['frp', 'remotePort'], Number(v)) })),
       (provider === 'frp' && frp.proxyType === 'tcp') && h('p', { className: 'dsh-wa-hint' }, t('frpTcpWarning')),
+      (provider === 'frp') && h('div', { className: 'dsh-wa-fields' },
+        h(Field, { label: t('frpExecutable'), description: t('frpExecutableDesc'), value: frp.executable,
+          placeholder: '/usr/local/bin/frpc', disabled: locked, t,
+          commit: v => save(['frp', 'executable'], v.trim()) })),
       (provider === 'frp') && h('div', { className: 'dsh-wa-heading' },
         h(Caption, { title: t('connector'), description: runtime?.frpc?.version ? t('version', { version: runtime.frpc.version }) : t('notInstalled') }),
         runtime?.frpc?.installed
