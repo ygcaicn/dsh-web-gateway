@@ -146,7 +146,9 @@ export async function apply(ctx, config) {
             metadataToken,
             executable,
             configPath: await managedConfigPath(),
-          }, ctx.webServer.getOrigin(), controller.signal, error => {
+            // The tunnel must reach this gateway's own listener, not the DSH webserver:
+            // the listener is what authenticates visitors and rewrites Host upstream.
+          }, `http://${next.exposure.host}:${next.exposure.port}`, controller.signal, error => {
             if (stopped || desired !== tunnelKey || controller.signal.aborted) return
             publicUrl = undefined
             state.tunnel = { phase: 'error', error: message(error) }

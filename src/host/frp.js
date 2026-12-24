@@ -154,7 +154,9 @@ export function trustedHostFor(config) {
   if (config.proxyType === 'tcp') return undefined
   if (!config.subdomain) return undefined
   const domain = config.publicDomain || config.serverAddr
-  return config.publicPort ? `${config.subdomain}.${domain}:${Number(config.publicPort)}` : `${config.subdomain}.${domain}`
+  // Hostname only: a proxy may forward `Host` with or without the published port
+  // (nginx `$host` drops it), and a portless entry matches any port.
+  return `${config.subdomain}.${domain}`
 }
 
 export const FRP_PROXY_NAME = PROXY_NAME

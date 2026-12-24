@@ -24,7 +24,8 @@ test('an http proxy renders a subdomain entry and derives its public URL', () =>
   assert.doesNotMatch(text, /remotePort/)
   // The subdomain entry is served over TLS by the proxy in front of frps.
   assert.equal(publicAddress(config), 'https://dsh2.frp.example.com:6001')
-  assert.equal(trustedHostFor(config), 'dsh2.frp.example.com:6001')
+  // The allow-list is portless so a proxy that forwards `Host` without the port still matches.
+  assert.equal(trustedHostFor(config), 'dsh2.frp.example.com')
 })
 
 test('an http proxy falls back to plain http when no TLS port is published', () => {
