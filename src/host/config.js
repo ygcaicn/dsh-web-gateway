@@ -29,9 +29,25 @@ export const Config = z.object({
     sessionDays: z.natural().min(1).max(365).default(30),
   }).default({}),
   tunnel: z.object({
-    enabled: z.boolean().default(false), mode: z.union(['quick', 'token']).default('quick'),
+    enabled: z.boolean().default(false),
+    // `cloudflare` keeps the existing behaviour; `frp` runs a managed frpc.
+    provider: z.union([z.const('cloudflare'), z.const('frp')]).default('cloudflare'),
+    mode: z.union(['quick', 'token']).default('quick'),
     originPort: port(18431), executable: z.string().min(1).default('cloudflared'),
     publicHostname: z.string().default(''), tokenRef: reference('DSH_WEB_GATEWAY_CF_TOKEN'),
+    startupTimeoutMs: z.natural().min(1).max(2147483647).default(30000),
+  }).default({}),
+  frp: z.object({
+    serverAddr: z.string().default(''),
+    serverPort: port(7000),
+    tokenRef: reference('DSH_WEB_GATEWAY_FRP_TOKEN'),
+    transport: z.union([z.const('none'), z.const('tls')]).default('tls'),
+    proxyType: z.union([z.const('http'), z.const('tcp')]).default('http'),
+    subdomain: z.string().default(''),
+    publicDomain: z.string().default(''),
+    publicPort: port(443),
+    remotePort: port(7000),
+    executable: z.string().min(1).default('frpc'),
     startupTimeoutMs: z.natural().min(1).max(2147483647).default(30000),
   }).default({}),
 }).volatile()

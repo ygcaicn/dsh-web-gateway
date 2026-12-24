@@ -4,6 +4,8 @@ import { createAuth } from './auth.js'
 import { installDirectoryBrowser } from './directory-browser.js'
 import { listenProxy, urlHost } from './proxy.js'
 import { startTunnel } from './cloudflare.js'
+import { startFrp, trustedHostFor, removeFrpConfig } from './frp.js'
+import { managedStatus as frpcStatus, managedPath as frpcPath, managedConfigPath, uninstallManaged as uninstallFrpc, installManaged as installFrpc } from './managed-frpc.js'
 import { installManaged, uninstallManaged, managedStatus, managedPath } from './managed-cloudflared.js'
 
 export { Config }
@@ -44,7 +46,26 @@ export async function apply(ctx, config) {
     if (next.enabled !== false) return next
     return { ...next, exposure: { ...next.exposure, enabled: false }, tunnel: { ...next.tunnel, enabled: false } }
   }
-  const getTunnelKey = next => fingerprint([next.tunnel.enabled, next.tunnel.mode, next.tunnel.originPort, next.tunnel.executable, next.tunnel.startupTimeoutMs,
+  /** Authority the generated frp tunnel publishes, so the exposure listener accepts it. */
+  function frpTrustedHost(next) {
+    if (next.tunnel.provider !== 'frp' || !next.tunnel.enabled) return undefined
+    return trustedHostFor({ ...next.frp, token: undefined })
+  }
+  /** Whether the sign-in cookie may carry `Secure` for this configuration. */
+  function secureCookieWanted(next) {
+    if (next.exposure.secureCookies !== true) return false
+    // A plain-HTTP tcp tunnel cannot round-trip a Secure cookie.
+    if (next.tunnel.provider === 'frp' && next.tunnel.enabled && next.frp.proxyType === 'tcp') return false
+    return true
+  }
+  /** The allow-list the exposure listener should use: configured entries plus the tunnel's. */
+  function effectiveTrustedHosts(next) {
+    const hosts = [...(next.exposure.trustedHosts ?? [])]
+    const tunnelHost = frpTrustedHost(next)
+    if (tunnelHost && !hosts.includes(tunnelHost)) hosts.push(tunnelHost)
+    return hosts
+  }
+  const getTunnelKey = next => fingerprint([next.tunnel.enabled, next.tunnel.provider, next.tunnel.mode, next.tunnel.originPort, next.tunnel.executable, next.tunnel.startupTimeoutMs,
     ...(next.tunnel.mode === 'token' ? [next.tunnel.publicHostname, next.tunnel.tokenRef, tokenRevision] : []), retryRevision])
   async function closeTunnel() {
     publicUrl = undefined
@@ -58,14 +79,16 @@ export async function apply(ctx, config) {
     const next = effectiveConfig()
     const identity = fingerprint([next.auth, next.exposure.enabled || next.tunnel.enabled])
     if (identity !== authKey) {
-      await auth.update({ ...next.auth, secureCookies: next.exposure.secureCookies === true },
+      // A tcp frp proxy carries plain HTTP, where a Secure cookie would never come
+      // back; only the explicit flag or an http-mode tunnel may set it.
+      await auth.update({ ...next.auth, secureCookies: secureCookieWanted(next) },
         next.exposure.enabled || next.tunnel.enabled)
       authKey = identity
     }
     state.auth = { passwordConfigured: Boolean((await ctx.credentials.resolve(next.auth.passwordRef))?.value),
       tokenConfigured: Boolean((await ctx.credentials.resolve(next.tunnel.tokenRef))?.value) }
     if (stopped) return
-    const key = fingerprint(next.exposure)
+    const key = fingerprint([next.exposure, effectiveTrustedHosts(next)])
     if (key !== exposureKey) {
       await exposure?.close()
       exposure = undefined
@@ -75,7 +98,7 @@ export async function apply(ctx, config) {
         try {
           const url = `http://${urlHost(next.exposure.host)}:${next.exposure.port}`
           exposure = await listenProxy({ ...next.exposure, upstreamOrigin: ctx.webServer.getOrigin(), auth, origins: () => [url],
-            trustedHosts: next.exposure.trustedHosts })
+            trustedHosts: effectiveTrustedHosts(next) })
           state.exposure = { phase: 'listening', url: exposure.url }
         } catch (error) { state.exposure = { phase: 'error', error: message(error) } }
       }
@@ -93,6 +116,32 @@ export async function apply(ctx, config) {
         if (controller.signal.aborted || stopped) return
         if (!next.tunnel.enabled) {
           state.tunnel = { phase: 'stopped' }
+          return
+        }
+        if (next.tunnel.provider === 'frp') {
+          if (!next.frp.serverAddr) throw Object.assign(new Error('请填写 frps 地址'), { localeKey: 'missingFrpServer' })
+          if (next.frp.proxyType === 'http' && !next.frp.subdomain) throw Object.assign(new Error('请填写 subdomain'), { localeKey: 'missingSubdomain' })
+          if (next.frp.proxyType === 'tcp' && !next.frp.remotePort) throw Object.assign(new Error('请填写 remotePort'), { localeKey: 'missingRemotePort' })
+          const token = (await ctx.credentials.resolve(next.frp.tokenRef))?.value
+          controller.signal.throwIfAborted()
+          const installed = await frpcStatus()
+          const executable = installed.installed ? frpcPath() : next.frp.executable
+          if (!installed.installed && executable === 'frpc') throw Object.assign(new Error('请先安装 frpc'), { localeKey: 'missingFrpc' })
+          state.tunnel = { phase: 'starting' }
+          tunnel = await startFrp({
+            ...next.frp,
+            token,
+            executable,
+            configPath: await managedConfigPath(),
+          }, ctx.webServer.getOrigin(), controller.signal, error => {
+            if (stopped || desired !== tunnelKey || controller.signal.aborted) return
+            publicUrl = undefined
+            state.tunnel = { phase: 'error', error: message(error) }
+            tunnelTask = tunnelTask.then(closeTunnel).catch(error => ctx.logger.warn(message(error)))
+          })
+          controller.signal.throwIfAborted()
+          publicUrl = tunnel.url
+          state.tunnel = { phase: 'connected', publicUrl, proxyType: next.frp.proxyType }
           return
         }
         if (next.tunnel.mode === 'token' && !next.tunnel.publicHostname) throw Object.assign(new Error('请填写公开域名'), { localeKey: 'missingHostname' })
@@ -147,10 +196,11 @@ export async function apply(ctx, config) {
     const next = config.get()
     if (ref === next.auth.passwordRef) auth.revoke()
     if (ref === next.tunnel.tokenRef) tokenRevision++
+    if (ref === next.frp.tokenRef) tokenRevision++
     void update()
   })
   // Exact Fetch routes share the Host's authenticated /api carrier, including Desktop IPC.
-  for (const method of ['status', 'retryTunnel', 'installCloudflared', 'uninstallCloudflared']) {
+  for (const method of ['status', 'retryTunnel', 'installCloudflared', 'uninstallCloudflared', 'installFrpc', 'uninstallFrpc']) {
     const endpoint = `web-gateway/${method}`
     ctx.connection.fetch.register({
       path: `/api/${endpoint}`, methods: ['POST'], requestBody: 'buffered',
@@ -164,11 +214,37 @@ export async function apply(ctx, config) {
         if (method === 'retryTunnel') { retryRevision++; void update() }
         if (method === 'status') {
           const installed = await managedStatus()
-          const result = structuredClone({ ...state, cloudflared: { ...installed, busy: managerBusy, progress: managerProgress } })
+          const frpc = await frpcStatus()
+          const result = structuredClone({
+            ...state,
+            cloudflared: { ...installed, busy: managerBusy, progress: managerProgress },
+            frpc: { ...frpc, busy: managerBusy, progress: managerProgress },
+          })
           for (const [item, key] of [[result.exposure, 'url'], [result.tunnel, 'publicUrl']]) {
             if (item[key]) item.qr = qrData(item[key])
           }
           return respond({ ok: true, value: result })
+        }
+        if (method === 'installFrpc' || method === 'uninstallFrpc') {
+          if (managerBusy) return fail('connectorBusy', '正在处理连接器，请稍后重试。')
+          managerBusy = true
+          managerProgress = { phase: method === 'installFrpc' ? 'checking' : 'uninstalling' }
+          try {
+            startup?.controller.abort(new Error('frpc 管理操作'))
+            await tail
+            await tunnelTask
+            await closeTunnel()
+            state.tunnel = { phase: 'stopped' }
+            if (method === 'installFrpc') await installFrpc(progress => { managerProgress = progress })
+            else { await uninstallFrpc(); await removeFrpConfig(await managedConfigPath()) }
+          } catch (error) {
+            return fail('web-gateway/connector-failed', message(error))
+          } finally {
+            managerBusy = false
+            managerProgress = undefined
+            retryRevision++
+            void update()
+          }
         }
         if (method === 'installCloudflared' || method === 'uninstallCloudflared') {
           if (managerBusy) return fail('connectorBusy', '正在处理连接器，请稍后重试。')

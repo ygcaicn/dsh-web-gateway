@@ -56,6 +56,40 @@ Leaving the list empty trusts only the listen address, which keeps DNS-rebinding
 protection intact. A malformed entry is rejected when the configuration loads and is
 reported in the settings panel instead of silently denying every request.
 
+## frp tunnel (self-hosted)
+
+Besides Cloudflare, the plugin can run its own **frpc** against your frps. It keeps a
+separate configuration and process, so a system-wide frpc is untouched — just avoid
+registering the same subdomain twice.
+
+Set `tunnel.provider: frp` and fill the `frp` block:
+
+```yaml
+tunnel:
+  enabled: true
+  provider: frp
+frp:
+  serverAddr: frp.example.com
+  serverPort: 7000
+  tokenRef: DSH_WEB_GATEWAY_FRP_TOKEN
+  transport: tls
+  proxyType: http        # or tcp
+  subdomain: dsh         # http only
+  publicDomain: frp.example.com
+  publicPort: 6001       # TLS port in front of frps; empty uses the vhost HTTP port
+  remotePort: 7010       # tcp only
+```
+
+| Proxy type | Public address | Notes |
+|---|---|---|
+| `http` | `https://<subdomain>.<publicDomain>:<publicPort>` | frps vhost; a TLS proxy in front supplies HTTPS. The subdomain is added to `trustedHosts` automatically |
+| `tcp` | `http://<serverAddr>:<remotePort>` | Plain HTTP end to end, so `secureCookies` is ignored and the sign-in password crosses the wire unencrypted — prefer a VPN |
+
+The binary is downloaded from the official frp release and verified against the
+release's published SHA-256, the same way the Cloudflare connector is installed.
+A generated `frpc.toml` lives under `~/.dsh/web-gateway/frpc/` and says so: edits are
+overwritten on the next start.
+
 ## Install from GitHub
 
 Run `dsh plugin --profile <profile> add github:ZHA30/dsh-web-gateway#<commit-sha>` with a trusted commit from v0.3.1 or later. If pnpm requests build approval, add the exact key it prints to `allowBuilds` in the profile’s `pnpm-workspace.yaml` and retry.
