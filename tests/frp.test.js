@@ -138,3 +138,16 @@ test('both tokens are redacted from a failure diagnostic', async t => {
       && !String(error.message).includes('per-user-secret'),
   )
 })
+
+test('installer asset names carry the version and match the published files', async () => {
+  const { assetFor } = await import('../src/host/managed-frpc.js')
+  // frp publishes frp_<version>_<os>_<arch>.tar.gz; Windows ships a zip.
+  assert.deepEqual(assetFor('darwin', 'arm64', '0.72.1'), {
+    asset: 'frp_0.72.1_darwin_arm64.tar.gz',
+    inner: 'frp_0.72.1_darwin_arm64/frpc',
+  })
+  assert.equal(assetFor('linux', 'x64', '0.72.1').asset, 'frp_0.72.1_linux_amd64.tar.gz')
+  assert.equal(assetFor('win32', 'x64', '0.72.1').asset, 'frp_0.72.1_windows_amd64.zip')
+  assert.equal(assetFor('win32', 'x64', '0.72.1').inner, 'frp_0.72.1_windows_amd64/frpc.exe')
+  assert.throws(() => assetFor('aix', 'ppc', '0.72.1'))
+})
