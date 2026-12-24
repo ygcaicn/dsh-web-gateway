@@ -1,6 +1,6 @@
 {
   "name": "@jachin.tsai/dsh-web-gateway",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "type": "module",
   "main": "./src/host/index.js",
   "description": "Expose DeepSeek Harness over HTTP behind a login page, with a trusted-host allow-list and a managed frp or Cloudflare tunnel — fork of ZHA30/dsh-web-gateway",

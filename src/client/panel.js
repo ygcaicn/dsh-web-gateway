@@ -34,7 +34,12 @@ function Editor({ snapshot, runtime, save, credentials, retry, manage, t }) {
   }
   function secret(ref, label, isToken = false) {
     const configured = isToken ? runtime?.auth?.tokenConfigured : runtime?.auth?.passwordConfigured
-    return h(Field, { label, description: t(configured ? 'secretKeep' : isToken ? 'secretDesc' : 'passwordDesc'), type: 'password', value: '', placeholder: configured ? '••••••••' : '', disabled: locked, t,
+    // An empty field with a dot placeholder reads as "a password is filled in".
+    // Keep the input empty and say the state in the description instead.
+    const description = configured
+      ? t('secretKeep')
+      : t(isToken ? 'secretDesc' : 'passwordDesc')
+    return h(Field, { label, description, type: 'password', value: '', placeholder: configured ? t('secretPlaceholder') : '', disabled: locked, t,
       commit: value => {
         if (!isToken) return credentials(ref, value)
         const trimmed = value.trim()
