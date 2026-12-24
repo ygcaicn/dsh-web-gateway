@@ -10,7 +10,9 @@ function Editor({ snapshot, runtime, save, credentials, retry, manage, t }) {
   // A profile saved before these fields existed has no `frp` block, so normalise
   // it here instead of reading through `undefined` and blanking the panel.
   const frp = {
-    serverAddr: '', serverPort: 7000, tokenRef: 'DSH_WEB_GATEWAY_FRP_TOKEN',
+    serverAddr: '', serverPort: 7000, user: '',
+    tokenRef: 'DSH_WEB_GATEWAY_FRP_TOKEN',
+    metadataTokenRef: 'DSH_WEB_GATEWAY_FRP_META_TOKEN',
     transport: 'tls', proxyType: 'http', subdomain: '', publicDomain: '', publicPort: 443,
     remotePort: 7000, executable: 'frpc', ...(config.frp ?? {}),
   }
@@ -121,7 +123,15 @@ function Editor({ snapshot, runtime, save, credentials, retry, manage, t }) {
           placeholder: 'frp.example.com', disabled: locked, t, commit: v => save(['frp', 'serverAddr'], v) }),
         h(Field, { label: t('frpServerPort'), description: t('frpServerPortDesc'), type: 'number',
           value: frp.serverPort, disabled: locked, t, commit: v => save(['frp', 'serverPort'], Number(v)) }),
+        h(Field, { label: t('frpUser'), description: t('frpUserDesc'), value: frp.user,
+          placeholder: 'jachin', disabled: locked, t, commit: v => save(['frp', 'user'], v) }),
         secret(frp.tokenRef, t('frpToken'))),
+      (provider === 'frp') && h('div', { className: 'dsh-wa-fields' },
+        secret(frp.metadataTokenRef, t('frpMetadataToken')),
+        h(Choice, { title: t('frpTls'), description: t('frpTlsDesc'),
+          value: frp.transport === 'tls' ? 'tls' : 'none',
+          choices: [['tls', t('frpTlsOn')], ['none', t('frpTlsOff')]], disabled: locked,
+          change: value => run(() => save(['frp', 'transport'], value)) })),
       (provider === 'frp') && h(Choice, { title: t('frpProxyType'), description: t('frpProxyTypeDesc'),
         value: frp.proxyType,
         choices: [['http', t('frpHttp')], ['tcp', t('frpTcp')]], disabled: locked,

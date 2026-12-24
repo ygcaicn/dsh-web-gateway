@@ -71,14 +71,22 @@ tunnel:
 frp:
   serverAddr: frp.example.com
   serverPort: 7000
-  tokenRef: DSH_WEB_GATEWAY_FRP_TOKEN
-  transport: tls
+  user: jachin                          # multi-user frps account
+  tokenRef: DSH_WEB_GATEWAY_FRP_TOKEN        # shared auth.token
+  metadataTokenRef: DSH_WEB_GATEWAY_FRP_META_TOKEN  # per-user metadatas.token
+  transport: tls                        # transport.tls.enable
   proxyType: http        # or tcp
   subdomain: dsh         # http only
   publicDomain: frp.example.com
   publicPort: 6001       # TLS port in front of frps; empty uses the vhost HTTP port
   remotePort: 7010       # tcp only
 ```
+
+The `user` and `metadataToken` fields exist for a multi-user frps running
+[fp-multiuser](https://github.com/fatedier/frp): the account name goes to `user`, the
+frps-wide secret to `auth.token`, and that account's own token to `metadatas.token`.
+Both tokens live in the credential store, never in the generated file. Leave them
+empty for a single-token frps.
 
 | Proxy type | Public address | Notes |
 |---|---|---|

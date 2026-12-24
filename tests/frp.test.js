@@ -103,3 +103,38 @@ test('the token never appears in the failure diagnostic', async t => {
     error => !String(error.message).includes('s3cr3t-token'),
   )
 })
+
+test('a multi-user frps gets user, shared token and per-user metadata token', () => {
+  const config = {
+    ...base, proxyType: 'http', subdomain: 'dsh',
+    user: 'jachin', token: 'shared-secret', metadataToken: 'per-user-secret', transport: 'tls',
+  }
+  const text = renderFrpConfig(config, 'http://127.0.0.1:18430')
+  assert.match(text, /^user = "jachin"$/m)
+  assert.match(text, /^auth\.method = "token"$/m)
+  assert.match(text, /^auth\.token = "shared-secret"$/m)
+  // fp-multiuser reads the per-user token from the login metadata.
+  assert.match(text, /^metadatas\.token = "per-user-secret"$/m)
+  assert.match(text, /^transport\.tls\.enable = true$/m)
+})
+
+test('user, metadata token and tls stay out of the file when unset', () => {
+  const text = renderFrpConfig({ ...base, proxyType: 'tcp', remotePort: 7010 }, 'http://127.0.0.1:1')
+  assert.doesNotMatch(text, /^user =/m)
+  assert.doesNotMatch(text, /metadatas\.token/)
+  assert.doesNotMatch(text, /tls\.enable/)
+})
+
+test('both tokens are redacted from a failure diagnostic', async t => {
+  const { executable, configPath } = await fakeFrpc(t,
+    'echo "auth failed shared-secret per-user-secret" >&2\nexit 1')
+  const config = {
+    ...base, proxyType: 'tcp', remotePort: 7010,
+    token: 'shared-secret', metadataToken: 'per-user-secret', executable, configPath,
+  }
+  await assert.rejects(
+    startFrp(config, 'http://127.0.0.1:18430', new AbortController().signal, () => {}),
+    error => !String(error.message).includes('shared-secret')
+      && !String(error.message).includes('per-user-secret'),
+  )
+})

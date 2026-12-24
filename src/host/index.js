@@ -48,7 +48,9 @@ export async function apply(ctx, config) {
     const next = {
       ...raw,
       tunnel: { provider: 'cloudflare', ...raw.tunnel },
-      frp: { serverAddr: '', serverPort: 7000, tokenRef: 'DSH_WEB_GATEWAY_FRP_TOKEN', transport: 'tls',
+      frp: { serverAddr: '', serverPort: 7000, user: '',
+        tokenRef: 'DSH_WEB_GATEWAY_FRP_TOKEN',
+        metadataTokenRef: 'DSH_WEB_GATEWAY_FRP_META_TOKEN', transport: 'tls',
         proxyType: 'http', subdomain: '', publicDomain: '', publicPort: 443, remotePort: 7000,
         executable: 'frpc', startupTimeoutMs: 30000, ...raw.frp },
     }
@@ -132,6 +134,7 @@ export async function apply(ctx, config) {
           if (next.frp.proxyType === 'http' && !next.frp.subdomain) throw Object.assign(new Error('请填写 subdomain'), { localeKey: 'missingSubdomain' })
           if (next.frp.proxyType === 'tcp' && !next.frp.remotePort) throw Object.assign(new Error('请填写 remotePort'), { localeKey: 'missingRemotePort' })
           const token = (await ctx.credentials.resolve(next.frp.tokenRef))?.value
+          const metadataToken = (await ctx.credentials.resolve(next.frp.metadataTokenRef))?.value
           controller.signal.throwIfAborted()
           const installed = await frpcStatus()
           const executable = installed.installed ? frpcPath() : next.frp.executable
@@ -140,6 +143,7 @@ export async function apply(ctx, config) {
           tunnel = await startFrp({
             ...next.frp,
             token,
+            metadataToken,
             executable,
             configPath: await managedConfigPath(),
           }, ctx.webServer.getOrigin(), controller.signal, error => {
@@ -206,6 +210,7 @@ export async function apply(ctx, config) {
     if (ref === next.auth.passwordRef) auth.revoke()
     if (ref === next.tunnel.tokenRef) tokenRevision++
     if (ref === next.frp.tokenRef) tokenRevision++
+    if (ref === next.frp.metadataTokenRef) tokenRevision++
     void update()
   })
   // Exact Fetch routes share the Host's authenticated /api carrier, including Desktop IPC.

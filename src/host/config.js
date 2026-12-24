@@ -40,7 +40,11 @@ export const Config = z.object({
   frp: z.object({
     serverAddr: z.string().default(''),
     serverPort: port(7000),
+    // Multi-user frps: `user` names the account, `token` is the shared secret, and
+    // fp-multiuser expects the per-user token in the login metadata.
+    user: z.string().default(''),
     tokenRef: reference('DSH_WEB_GATEWAY_FRP_TOKEN'),
+    metadataTokenRef: reference('DSH_WEB_GATEWAY_FRP_META_TOKEN'),
     transport: z.union([z.const('none'), z.const('tls')]).default('tls'),
     proxyType: z.union([z.const('http'), z.const('tcp')]).default('http'),
     subdomain: z.string().default(''),

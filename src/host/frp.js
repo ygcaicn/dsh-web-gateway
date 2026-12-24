@@ -23,7 +23,11 @@ export function renderFrpConfig(config, origin) {
     `serverAddr = ${quote(config.serverAddr)}`,
     `serverPort = ${Number(config.serverPort)}`,
   ]
+  // `user` identifies this client to a multi-user frps (fp-multiuser).
+  if (config.user) lines.push(`user = ${quote(config.user)}`)
   if (config.token) lines.push('auth.method = "token"', `auth.token = ${quote(config.token)}`)
+  // fp-multiuser reads the per-user token from the login metadata.
+  if (config.metadataToken) lines.push(`metadatas.token = ${quote(config.metadataToken)}`)
   if (config.transport === 'tls') lines.push('transport.tls.enable = true')
   lines.push('', '[[proxies]]', `name = ${quote(PROXY_NAME)}`)
 
@@ -82,12 +86,16 @@ export async function startFrp(config, origin, signal, onExit) {
   const started = new Promise((resolve, reject) => { succeed = resolve; fail = reject })
   const exit = new Promise(resolve => { child.once('close', resolve) })
 
-  const diagnostic = () => tail
-    .replaceAll(config.token ?? '\u0000', '[REDACTED]')
-    .slice(-8192)
+  const diagnostic = () => {
+    let text = tail
+    for (const secret of [config.token, config.metadataToken]) {
+      if (secret) text = text.replaceAll(secret, '[REDACTED]')
+    }
+    return text.slice(-8192)
+  }
 
   function scan(chunk) {
-    tail = (tail + chunk.toString('utf8')).slice(-(16384 + (config.token?.length ?? 0)))
+    tail = (tail + chunk.toString('utf8')).slice(-(16384 + (config.token?.length ?? 0) + (config.metadataToken?.length ?? 0)))
     // frpc logs `[<proxy name>] start proxy success` for both http and tcp proxies.
     if (new RegExp(`\\[${PROXY_NAME}\\] start proxy success`).test(tail)) succeed(publicAddress(config))
   }
