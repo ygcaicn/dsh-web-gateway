@@ -71,7 +71,7 @@ tunnel:
 frp:
   serverAddr: frp.example.com
   serverPort: 7000
-  user: jachin                          # multi-user frps account
+  user: alice                           # multi-user frps account
   tokenRef: DSH_WEB_GATEWAY_FRP_TOKEN        # shared auth.token
   metadataTokenRef: DSH_WEB_GATEWAY_FRP_META_TOKEN  # per-user metadatas.token
   transport: tls                        # transport.tls.enable

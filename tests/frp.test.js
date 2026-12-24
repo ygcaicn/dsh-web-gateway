@@ -107,10 +107,10 @@ test('the token never appears in the failure diagnostic', async t => {
 test('a multi-user frps gets user, shared token and per-user metadata token', () => {
   const config = {
     ...base, proxyType: 'http', subdomain: 'dsh',
-    user: 'jachin', token: 'shared-secret', metadataToken: 'per-user-secret', transport: 'tls',
+    user: 'alice', token: 'shared-secret', metadataToken: 'per-user-secret', transport: 'tls',
   }
   const text = renderFrpConfig(config, 'http://127.0.0.1:18430')
-  assert.match(text, /^user = "jachin"$/m)
+  assert.match(text, /^user = "alice"$/m)
   assert.match(text, /^auth\.method = "token"$/m)
   assert.match(text, /^auth\.token = "shared-secret"$/m)
   // fp-multiuser reads the per-user token from the login metadata.

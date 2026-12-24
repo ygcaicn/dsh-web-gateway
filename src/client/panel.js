@@ -124,7 +124,7 @@ function Editor({ snapshot, runtime, save, credentials, retry, manage, t }) {
         h(Field, { label: t('frpServerPort'), description: t('frpServerPortDesc'), type: 'number',
           value: frp.serverPort, disabled: locked, t, commit: v => save(['frp', 'serverPort'], Number(v)) }),
         h(Field, { label: t('frpUser'), description: t('frpUserDesc'), value: frp.user,
-          placeholder: 'jachin', disabled: locked, t, commit: v => save(['frp', 'user'], v) }),
+          placeholder: 'alice', disabled: locked, t, commit: v => save(['frp', 'user'], v) }),
         secret(frp.tokenRef, t('frpToken'))),
       (provider === 'frp') && h('div', { className: 'dsh-wa-fields' },
         secret(frp.metadataTokenRef, t('frpMetadataToken')),
