@@ -1,5 +1,13 @@
 # DSH Web Gateway
 
+> [!NOTE]
+> This is a fork of [ZHA30/dsh-web-gateway](https://github.com/ZHA30/dsh-web-gateway).
+> Upstream targets DeepSeek Harness `0.3.0-rc.4` only; this fork relaxes that, adds a
+> sign-in page, a trusted-host allow-list, origin-independent sign-in, and a managed
+> frp tunnel (http/subdomain and tcp/port-mapping, including multi-user frps). The
+> changes were offered upstream as [PR #4](https://github.com/ZHA30/dsh-web-gateway/pull/4),
+> which is still unmerged.
+
 Access DeepSeek Harness Desktop or Web through a local HTTP listener or Cloudflare Tunnel.
 
 > [!NOTE]
@@ -120,3 +128,26 @@ Configure local access, remote access, and access control independently.
 
 - [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)
 - [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/)
+
+## Sharing this with others
+
+> [!WARNING]
+> The gateway hands out **full owner access** to the DSH host: whoever signs in can run
+> commands, read and write files, and drive every session. Treat the password like an SSH
+> key.
+
+Before handing a URL to someone else:
+
+1. **Set a strong password.** Never leave the username/password empty — an empty pair turns
+   authentication off entirely.
+2. **Serve it over HTTPS.** A plain HTTP entry puts the password on the wire in clear text.
+   Terminate TLS at the proxy (nginx/Caddy/Cloudflare), or use an frp `http` tunnel behind
+   a TLS terminator.
+3. **Prefer an `http` frp tunnel over `tcp`.** The `tcp` kind is plain HTTP end to end; the
+   plugin suppresses `Secure` cookies there because they would never come back. Use it only
+   inside a VPN.
+4. **Keep `trustedHosts` minimal.** Each entry widens the set of hostnames the listener
+   answers for.
+5. **Check the allow-list after changing tunnels.** An `http` frp tunnel adds its own
+   hostname automatically; a manual reverse proxy needs its authority added by hand.
+
